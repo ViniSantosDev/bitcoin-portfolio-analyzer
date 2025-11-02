@@ -1,0 +1,40 @@
+# src/main/resources/application.yml
+spring:
+  application:
+    name: bitcoin-portfolio-analyzer
+  web:
+    resources:
+      static-locations: classpath:/static/
+
+  thymeleaf:
+    prefix: classpath:/templates/
+    suffix: .html
+    mode: HTML
+    encoding: UTF-8
+    cache: false
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+server:
+  port: 8080
+  servlet:
+    context-path: /bitcoin-portfolio-analyzer
+
+logging:
+  level:
+    com.bitfolio: DEBUG
+    org.springframework.web: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %highlight(%-5level) - %msg%n"
+
+# Configuração específica do BitFolio
+bitfolio:
+  pdf:
+    upload-dir: "./pdfs"
+    supported-formats: "pdf"
+  api:
+    bitcoin-price-url: "https://www.mercadobitcoin.net/api/BTC/ticker/"
+    timeout: 5000
