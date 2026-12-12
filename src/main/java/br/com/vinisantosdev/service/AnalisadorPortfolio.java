@@ -94,14 +94,16 @@ public class AnalisadorPortfolio {
                 .map(transacao -> transacao.getValorBRL() != null ? transacao.getValorBRL() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal totalTaxas = transacoes.stream()
+        // As taxas de compra já estão incluídas em totalGasto por getCustoTotal().
+        BigDecimal taxasForaDasCompras = transacoes.stream()
+                .filter(transacao -> transacao.getTipo() != TransactionType.COMPRA)
                 .map(transacao -> transacao.getTaxas() != null ? transacao.getTaxas() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return valorAtual
                 .add(totalRecebido)
                 .subtract(totalGasto)
-                .subtract(totalTaxas);
+                .subtract(taxasForaDasCompras);
     }
 
     private BigDecimal calcularPercentualRentabilidade(BigDecimal investimentoTotal, BigDecimal lucroPrejuizo) {
