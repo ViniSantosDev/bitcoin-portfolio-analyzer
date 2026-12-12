@@ -1,6 +1,7 @@
 package br.com.vinisantosdev.service;
 
 import br.com.vinisantosdev.model.Transacao;
+import br.com.vinisantosdev.model.CotacaoBitcoin;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
@@ -13,13 +14,13 @@ public class PortfolioService {
 
     private final ArquivoParser arquivoParser;
     private final AnalisadorPortfolio analisadorPortfolio;
-    private final br.com.vinisantosdev.service.service.BitcoinPriceService bitcoinPriceService;
+    private final BitcoinPriceService bitcoinPriceService;
 
     private List<Transacao> todasTransacoes = new ArrayList<>();
 
     public PortfolioService(ArquivoParser arquivoParser,
                             AnalisadorPortfolio analisadorPortfolio,
-                            br.com.vinisantosdev.service.service.BitcoinPriceService bitcoinPriceService) {
+                            BitcoinPriceService bitcoinPriceService) {
         this.arquivoParser = arquivoParser;
         this.analisadorPortfolio = analisadorPortfolio;
         this.bitcoinPriceService = bitcoinPriceService;
@@ -109,11 +110,21 @@ public class PortfolioService {
     }
 
     public AnalisadorPortfolio.ResumoPortfolio getResumoPortfolio() {
+        return getAnalisePortfolio().resumo();
+    }
+
+    public CotacaoBitcoin getCotacaoAtual() {
+        return bitcoinPriceService.getCotacaoAtual();
+    }
+
+    public AnalisePortfolio getAnalisePortfolio() {
         if (!temDados()) {
             throw new IllegalStateException("Nenhuma transação carregada. Processe os arquivos primeiro.");
         }
 
-        var precoAtual = bitcoinPriceService.getPrecoAtualBitcoin();
-        return analisadorPortfolio.analisarPortfolio(todasTransacoes, precoAtual);
+        var cotacao = getCotacaoAtual();
+        return new AnalisePortfolio(analisadorPortfolio.analisarPortfolio(todasTransacoes, cotacao.preco()), cotacao);
     }
+
+    public record AnalisePortfolio(AnalisadorPortfolio.ResumoPortfolio resumo, CotacaoBitcoin cotacao) {}
 }

@@ -14,6 +14,9 @@ import java.util.Objects;
 public class AnalisadorPortfolio {
 
     public ResumoPortfolio analisarPortfolio(List<Transacao> transacoes, BigDecimal precoAtualBTC) {
+        if (precoAtualBTC != null && precoAtualBTC.signum() <= 0) {
+            throw new IllegalArgumentException("O preço atual deve ser positivo quando informado.");
+        }
         if (transacoes == null || transacoes.isEmpty()) {
             return criarResumoVazio(precoAtualBTC); //TODO: exception
         }
@@ -26,9 +29,10 @@ public class AnalisadorPortfolio {
         BigDecimal totalBTC = calcularTotalBTC(transacoesValidas);
         BigDecimal investimentoTotal = calcularInvestimentoTotal(transacoesValidas);
         BigDecimal precoMedio = calcularPrecoMedio(investimentoTotal, totalBTC);
-        BigDecimal valorAtual = totalBTC.multiply(precoAtualBTC);
-        BigDecimal lucroPrejuizo = calcularLucroPrejuizoReal(transacoesValidas, valorAtual);
-        BigDecimal percentualRentabilidade = calcularPercentualRentabilidade(investimentoTotal, lucroPrejuizo);
+        BigDecimal valorAtual = precoAtualBTC == null ? null : totalBTC.multiply(precoAtualBTC);
+        BigDecimal lucroPrejuizo = valorAtual == null ? null : calcularLucroPrejuizoReal(transacoesValidas, valorAtual);
+        BigDecimal percentualRentabilidade = lucroPrejuizo == null ? null
+                : calcularPercentualRentabilidade(investimentoTotal, lucroPrejuizo);
 
         return new ResumoPortfolio(
                 totalBTC,
@@ -46,10 +50,10 @@ public class AnalisadorPortfolio {
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
                 BigDecimal.ZERO,
-                precoAtualBTC != null ? precoAtualBTC : BigDecimal.ZERO,
-                BigDecimal.ZERO,
-                BigDecimal.ZERO,
-                BigDecimal.ZERO
+                precoAtualBTC,
+                precoAtualBTC == null ? null : BigDecimal.ZERO,
+                precoAtualBTC == null ? null : BigDecimal.ZERO,
+                precoAtualBTC == null ? null : BigDecimal.ZERO
         );
     }
 
@@ -123,16 +127,20 @@ public class AnalisadorPortfolio {
             BigDecimal lucroPrejuizo,
             BigDecimal percentualRentabilidade
     ) {
+        public boolean isAvaliacaoDisponivel() {
+            return precoAtualBTC != null;
+        }
+
         public boolean isLucro() {
             return lucroPrejuizo != null && lucroPrejuizo.compareTo(BigDecimal.ZERO) > 0;
         }
 
         public String getEmojiResultado() {
-            return isLucro() ? "✅" : "❌";
+            return lucroPrejuizo == null ? "" : isLucro() ? "✅" : "❌";
         }
 
         public String getTextoResultado() {
-            return isLucro() ? "Lucro" : "Prejuízo";
+            return lucroPrejuizo == null ? "Indisponível" : isLucro() ? "Lucro" : "Prejuízo";
         }
     }
 }

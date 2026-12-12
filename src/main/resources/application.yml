@@ -37,4 +37,8 @@ bitfolio:
     supported-formats: "pdf"
   api:
     bitcoin-price-url: "https://www.mercadobitcoin.net/api/BTC/ticker/"
-    timeout: 5000
+    connect-timeout: 2s
+    request-timeout: 5s
+    cache-ttl: 60s
+    max-stale: 15m
+    retry-delay: 30s
