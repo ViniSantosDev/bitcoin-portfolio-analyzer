@@ -46,8 +46,9 @@ O modelo ainda não representa custo desconhecido e estimado separadamente.
 
 - O parser atual pressupõe taxas de 0,5% e pode agrupar operações pelo horário;
   a importação será corrigida em [#10](https://github.com/ViniSantosDev/bitcoin-portfolio-analyzer/issues/10).
-- O serviço de mercado ainda usa um preço fixo quando o provedor falha;
-  [#3](https://github.com/ViniSantosDev/bitcoin-portfolio-analyzer/issues/3) remove esse fallback.
+- A avaliação de mercado usa o ticker BTC/BRL do Mercado Bitcoin. Ela não fornece
+  o preço histórico pago em uma compra; histórico e câmbio são entregas de
+  [#9](https://github.com/ViniSantosDev/bitcoin-portfolio-analyzer/issues/9).
 - Cadastro de carteiras, custos em USD, transferências próprias e leitura de
   chaves públicas são entregas futuras, descritas no roadmap.
 
@@ -57,3 +58,38 @@ O modelo ainda não representa custo desconhecido e estimado separadamente.
 O workflow de GitHub Actions executa `verify` com Java 17, incluindo o teste de
 contexto Spring existente. Não inclua extratos, backups ou chaves de carteiras
 reais no repositório ou nos testes.
+
+## Cotação atual e falhas de mercado
+
+`GET /bitcoin-portfolio-analyzer/api/cotacao/atual` retorna `preco`, `moeda`,
+`fonte`, `instante` informado pelo provedor, `obtidaEm`, `consultadaEm`,
+`idadeSegundos`, `estado` e `erroAtualizacao`. Os instantes estão em UTC.
+
+| Estado | Comportamento |
+|---|---|
+| `ATUAL` | Cotação dentro do TTL de 60 segundos. HTTP 200. |
+| `DESATUALIZADA` | Última cotação válida com até 15 minutos de idade, identificada como antiga. HTTP 200. |
+| `INDISPONIVEL` | Sem cotação válida dentro do limite. `preco` é `null`, HTTP 503. |
+
+O resultado de `/api/processar` inclui a mesma cotação usada na análise. Sem
+preço válido, saldo BTC, custo e preço médio permanecem disponíveis. Os campos
+`precoAtualBTC`, `valorAtual`, `lucroPrejuizo`, `percentualRentabilidade` e
+`lucro` ficam `null`, com `avaliacaoDisponivel: false`. Com cache antigo ainda
+utilizável, a avaliação usa aquele preço e a resposta sinaliza `DESATUALIZADA`.
+Nenhuma falha é substituída por um preço fixo ou zero.
+
+O cliente HTTP é reutilizado, com timeout de conexão de 2 segundos e de resposta
+de 5 segundos. Após falhas ou resposta antiga, há intervalo de 30 segundos entre
+tentativas. Um lock de atualização impede rajadas concorrentes. HTTP 429, falha
+de rede, timeout e payload inválido retornam códigos de erro sanitizados, sem
+repassar corpo do provedor. Data antiga do provedor não vira atual só porque a
+resposta acabou de chegar.
+
+Configuração em `application.yml`, sob `bitfolio.api`: `bitcoin-price-url`
+(HTTPS), `connect-timeout`, `request-timeout`, `cache-ttl`, `max-stale` e
+`retry-delay`. Todos os prazos devem ser positivos e `max-stale` deve ser pelo
+menos `cache-ttl`. O cache é apenas de cotações em memória, não de portfólios,
+e é reiniciado junto com o processo.
+
+Os testes de mercado usam relógio controlado e HTTP simulado, sem consultar
+provedores públicos ou depender do preço real do BTC.

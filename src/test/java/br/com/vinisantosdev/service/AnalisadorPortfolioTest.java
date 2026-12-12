@@ -8,10 +8,40 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 class AnalisadorPortfolioTest {
     private final AnalisadorPortfolio analisador = new AnalisadorPortfolio();
+
+    @Test
+    void semCotacaoPreservaSaldoECustoSemInventarAvaliacao() {
+        var resumo = analisador.analisarPortfolio(List.of(compra("0.2", "50000", "100")), null);
+        decimal("0.2", resumo.totalBTC());
+        decimal("50100", resumo.investimentoTotal());
+        decimal("250500", resumo.precoMedio());
+        assertNull(resumo.precoAtualBTC());
+        assertNull(resumo.valorAtual());
+        assertNull(resumo.lucroPrejuizo());
+        assertNull(resumo.percentualRentabilidade());
+        assertFalse(resumo.isAvaliacaoDisponivel());
+        assertEquals("Indisponível", resumo.getTextoResultado());
+        assertEquals("", resumo.getEmojiResultado());
+    }
+
+    @Test
+    void resumoVazioSemPrecoNaoApresentaCotacaoZero() {
+        var resumo = analisador.analisarPortfolio(List.of(), null);
+        decimal("0", resumo.totalBTC());
+        assertNull(resumo.precoAtualBTC());
+        assertNull(resumo.valorAtual());
+        assertNull(resumo.lucroPrejuizo());
+    }
+
+    @Test
+    void rejeitaPrecoZeroOuNegativo() {
+        assertThrows(IllegalArgumentException.class, () -> analisar("0", compra("1", "100000", "0")));
+        assertThrows(IllegalArgumentException.class, () -> analisar("-1", compra("1", "100000", "0")));
+    }
 
     @Test
     void descontaTaxaDeCompraUmaUnicaVez() {
