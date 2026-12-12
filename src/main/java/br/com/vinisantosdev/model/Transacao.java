@@ -63,13 +63,14 @@ public class Transacao {
     public void setArquivoOrigem(String arquivoOrigem) { this.arquivoOrigem = arquivoOrigem; }
 
     /**
-     * Calcula o custo total da transação (valor + taxas)
+     * Calcula o custo total (valor bruto + taxa adicional em BRL).
+     * Uma taxa nula significa que nenhuma taxa adicional foi informada.
      */
     public BigDecimal getCustoTotal() {
-        if (valorBRL == null || taxas == null) {
+        if (valorBRL == null) {
             return BigDecimal.ZERO;
         }
-        return valorBRL.add(taxas);
+        return valorBRL.add(taxas != null ? taxas : BigDecimal.ZERO);
     }
 
     @Override
