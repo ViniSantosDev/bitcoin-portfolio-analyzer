@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -26,7 +27,7 @@ class PortfolioControllerTest {
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.standaloneSetup(new PortfolioController(service)).build();
+        mvc = MockMvcBuilders.standaloneSetup(new PortfolioController(service)).setControllerAdvice(new ApiErrorHandler()).build();
     }
 
     @Test
@@ -58,12 +59,11 @@ class PortfolioControllerTest {
                 new BigDecimal("50000"), BigDecimal.ZERO,
                 LocalDateTime.of(2025, 1, 1, 12, 0), "Fixture", "fixture.csv");
         var resumo = new AnalisadorPortfolio().analisarPortfolio(List.of(tx), null);
-        when(service.getAnalisePortfolio()).thenReturn(new PortfolioService.AnalisePortfolio(resumo, cotacao(Estado.INDISPONIVEL)));
-        when(service.getTodasTransacoes()).thenReturn(List.of(tx));
+        UUID id = UUID.randomUUID();
+        when(service.getAnalisePortfolio(id)).thenReturn(new PortfolioService.AnalisePortfolio(id, 1, resumo, cotacao(Estado.INDISPONIVEL), List.of()));
 
-        mvc.perform(post("/api/processar").header("caminhoPasta", "fixture"))
+        mvc.perform(get("/api/portfolios/{id}/resumo", id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sucesso").value(true))
                 .andExpect(jsonPath("$.resumo.totalBTC").value(0.2))
                 .andExpect(jsonPath("$.resumo.investimentoTotal").value(50000))
                 .andExpect(jsonPath("$.resumo.avaliacaoDisponivel").value(false))
@@ -72,7 +72,7 @@ class PortfolioControllerTest {
                 .andExpect(jsonPath("$.resumo.lucroPrejuizo").value(nullValue()))
                 .andExpect(jsonPath("$.resumo.lucro").value(nullValue()))
                 .andExpect(jsonPath("$.cotacao.estado").value("INDISPONIVEL"));
-        verify(service, times(1)).getAnalisePortfolio();
+        verify(service, times(1)).getAnalisePortfolio(id);
         verify(service, never()).getCotacaoAtual();
     }
 
