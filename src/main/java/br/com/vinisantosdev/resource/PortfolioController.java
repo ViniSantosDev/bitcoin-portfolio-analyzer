@@ -1,71 +1,67 @@
 package br.com.vinisantosdev.resource;
 
-
-import br.com.vinisantosdev.model.Transacao;
 import br.com.vinisantosdev.model.CotacaoBitcoin;
-import br.com.vinisantosdev.service.AnalisadorPortfolio;
+import br.com.vinisantosdev.model.Importacao.*;
 import br.com.vinisantosdev.service.PortfolioService;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.CacheControl;
-
-import java.util.List;
-import java.util.Map;
-import java.util.LinkedHashMap;
+import org.springframework.web.multipart.MultipartFile;
+import java.util.*;
 
 @RestController
 @RequestMapping("/api")
 public class PortfolioController {
-
-    private final PortfolioService portfolioService;
-
-    public PortfolioController(PortfolioService portfolioService) {
-        this.portfolioService = portfolioService;
-    }
+    private final PortfolioService service;
+    public PortfolioController(PortfolioService service) { this.service = service; }
+    public record CriarPortfolio(String nome) {}
 
     @GetMapping("/cotacao/atual")
     public ResponseEntity<CotacaoBitcoin> cotacaoAtual() {
-        var cotacao = portfolioService.getCotacaoAtual();
-        return ResponseEntity.status(cotacao.disponivel() ? 200 : 503)
-                .cacheControl(CacheControl.noStore()).body(cotacao);
+        var quote = service.getCotacaoAtual();
+        return ResponseEntity.status(quote.disponivel() ? 200 : 503).cacheControl(CacheControl.noStore()).body(quote);
     }
 
     @PostMapping("/processar")
-    public Map<String, Object> processarCSV(@RequestHeader String caminhoPasta) {
-        try {
-          //  portfolioService.limparTransacoes();
-            portfolioService.processarArquivos(caminhoPasta);
+    public void legadoRemovido() {
+        throw new ApiException(410, "ENDPOINT_REMOVIDO", "Use a prévia multipart de importação de um portfólio. A leitura de pastas do servidor foi removida.");
+    }
 
-            var analise = portfolioService.getAnalisePortfolio();
-            AnalisadorPortfolio.ResumoPortfolio resumo = analise.resumo();
-            List<Transacao> transacoes = portfolioService.getTodasTransacoes();
+    @PostMapping("/portfolios")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Portfolio criar(@RequestBody CriarPortfolio request) { return service.criar(request.nome()); }
 
-            // Map.of não aceita null: sem cotação, avaliação fica indisponível.
-            Map<String, Object> resumoResponse = new LinkedHashMap<>();
-            resumoResponse.put("totalBTC", resumo.totalBTC());
-            resumoResponse.put("investimentoTotal", resumo.investimentoTotal());
-            resumoResponse.put("precoMedio", resumo.precoMedio());
-            resumoResponse.put("precoAtualBTC", resumo.precoAtualBTC());
-            resumoResponse.put("valorAtual", resumo.valorAtual());
-            resumoResponse.put("lucroPrejuizo", resumo.lucroPrejuizo());
-            resumoResponse.put("percentualRentabilidade", resumo.percentualRentabilidade());
-            resumoResponse.put("avaliacaoDisponivel", resumo.isAvaliacaoDisponivel());
-            resumoResponse.put("lucro", resumo.isAvaliacaoDisponivel() ? resumo.isLucro() : null);
+    @GetMapping("/portfolios/{id}")
+    public Portfolio consultar(@PathVariable UUID id) { return service.consultar(id); }
 
-            return Map.of(
-                    "sucesso", true,
-                    "mensagem", "Arquivos processados com sucesso!",
-                    "transacoesProcessadas", transacoes.size(),
-                    "resumo", resumoResponse,
-                    "cotacao", analise.cotacao(),
-                    "transacoes", transacoes
-            );
+    @DeleteMapping("/portfolios/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void excluir(@PathVariable UUID id) { service.excluir(id); }
 
-        } catch (Exception e) {
-            return Map.of(
-                    "sucesso", false,
-                    "erro", e.getMessage()
-            );
-        }
+    @PostMapping(value = "/portfolios/{id}/importacoes/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Preview preparar(@PathVariable UUID id, @RequestPart("files") List<MultipartFile> files) {
+        return service.preparar(id, files);
+    }
+
+    @PostMapping("/portfolios/{id}/importacoes/{previa}/confirmar")
+    public Confirmacao confirmar(@PathVariable UUID id, @PathVariable UUID previa) {
+        return service.confirmar(id, previa);
+    }
+
+    @GetMapping("/portfolios/{id}/resumo")
+    public Map<String, Object> resumo(@PathVariable UUID id) {
+        var analysis = service.getAnalisePortfolio(id);
+        var s = analysis.resumo();
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("totalBTC", s.totalBTC());
+        fields.put("investimentoTotal", s.investimentoTotal());
+        fields.put("precoMedio", s.precoMedio());
+        fields.put("precoAtualBTC", s.precoAtualBTC());
+        fields.put("valorAtual", s.valorAtual());
+        fields.put("lucroPrejuizo", s.lucroPrejuizo());
+        fields.put("percentualRentabilidade", s.percentualRentabilidade());
+        fields.put("avaliacaoDisponivel", s.isAvaliacaoDisponivel());
+        fields.put("lucro", s.isAvaliacaoDisponivel() ? s.isLucro() : null);
+        return Map.of("portfolioId", id, "versao", analysis.versao(), "resumo", fields,
+                "cotacao", analysis.cotacao(), "avisos", analysis.avisos());
     }
 }

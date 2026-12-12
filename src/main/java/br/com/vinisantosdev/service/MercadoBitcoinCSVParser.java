@@ -2,155 +2,97 @@ package br.com.vinisantosdev.service;
 
 import br.com.vinisantosdev.enums.TransactionType;
 import br.com.vinisantosdev.model.Transacao;
+import br.com.vinisantosdev.resource.ApiException;
 import org.springframework.stereotype.Service;
-
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
+import java.io.*;
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
+import java.time.DateTimeException;
 import java.util.*;
 
+/** Adaptador limitado a operações BTC/BRL pareadas. Outros formatos ficam na issue #10. */
 @Service
 public class MercadoBitcoinCSVParser {
-
-    public List<Transacao> parseCSV(File csvFile) {
-        List<Transacao> transacoes = new ArrayList<>();
-        Map<String, List<String[]>> ordensAgrupadas = new HashMap<>();
-
-        System.out.println("🔍 Processando CSV: " + csvFile.getAbsolutePath());
-
-        try (BufferedReader br = new BufferedReader(new FileReader(csvFile))) {
-            String linha;
-            boolean primeiraLinha = true;
-            int linhaCount = 0;
-
-            // Ler todas as linhas
-            while ((linha = br.readLine()) != null) {
-                linhaCount++;
-                if (primeiraLinha) {
-                    System.out.println("📝 Cabeçalho: " + linha);
-                    primeiraLinha = false;
-                    continue;
-                }
-
-                String[] campos = linha.split(",");
-                if (campos.length >= 5) {
-                    String timestamp = campos[0].trim();
-                    ordensAgrupadas
-                            .computeIfAbsent(timestamp, k -> new ArrayList<>())
-                            .add(campos);
-                }
-            }
-
-            System.out.println("📊 Total de linhas lidas: " + linhaCount);
-            System.out.println("🕒 Ordens agrupadas: " + ordensAgrupadas.size());
-
-            // Processar cada ordem
-            for (List<String[]> linhasOrdem : ordensAgrupadas.values()) {
-                Transacao transacao = processarOrdemAgrupada(linhasOrdem, csvFile.getName());
-                if (transacao != null) {
-                    transacoes.add(transacao);
+    public List<Transacao> parseCSV(Reader source, String nome) {
+        Map<LocalDateTime, Map<String, BigDecimal>> groups = new LinkedHashMap<>();
+        try {
+            BufferedReader reader = new BufferedReader(source);
+            String header = reader.readLine();
+            if (header == null || header.length() > 4096) throw invalido();
+            if (header.startsWith("\uFEFF")) header = header.substring(1);
+            char separator = header.contains(";") ? ';' : ',';
+            List<String> columns = fields(header, separator).stream().map(this::normalize).toList();
+            if (columns.size() != 5 || !Set.of("data", "timestamp", "date").contains(columns.get(0))
+                    || !Set.of("categoria", "tipo", "category").contains(columns.get(1))
+                    || !Set.of("moeda", "currency").contains(columns.get(2))
+                    || !Set.of("quantidade", "amount").contains(columns.get(3))
+                    || !Set.of("saldo", "balance").contains(columns.get(4))) throw invalido();
+            String line;
+            int count = 0;
+            while ((line = reader.readLine()) != null) {
+                if (++count > 2000 || line.length() > 4096) throw invalido();
+                if (line.isBlank()) continue;
+                var f = fields(line, separator);
+                if (f.size() != 5) throw invalido();
+                if (!Set.of("negociacao", "trade", "compra", "venda").contains(normalize(f.get(1)))) throw invalido();
+                LocalDateTime date = LocalDateTime.parse(f.get(0).replace(' ', 'T'));
+                String currency = f.get(2).toUpperCase(Locale.ROOT);
+                if (!Set.of("BTC", "BRL").contains(currency)
+                        || !f.get(3).matches("[+-]?[0-9]{1,16}(?:[.,][0-9]{1,8})?")) throw invalido();
+                BigDecimal amount = new BigDecimal(f.get(3).replace(',', '.'));
+                if (amount.signum() == 0) throw invalido();
+                var group = groups.computeIfAbsent(date, ignored -> new HashMap<>());
+                if (group.putIfAbsent(currency, amount) != null) {
+                    throw new ApiException(422, "CSV_AMBIGUO", "Há operações sem identificação suficiente para separar ordens. Nenhuma linha foi importada.");
                 }
             }
-
-            System.out.println("✅ Transações criadas: " + transacoes.size());
-
-        } catch (Exception e) {
-            System.err.println("❌ Erro no CSV: " + e.getMessage());
-            e.printStackTrace();
+            List<Transacao> result = new ArrayList<>();
+            for (var entry : groups.entrySet()) {
+                var group = entry.getValue();
+                if (group.size() != 2 || group.get("BTC").signum() == group.get("BRL").signum()) throw invalido();
+                BigDecimal btc = group.get("BTC"), brl = group.get("BRL").abs();
+                TransactionType type = btc.signum() > 0 ? TransactionType.COMPRA : TransactionType.VENDA;
+                // Estimativa legada preservada, explicitamente avisada na prévia e no portfólio.
+                result.add(new Transacao(type, btc.abs(), brl, brl.multiply(new BigDecimal("0.005")),
+                        entry.getKey(), type == TransactionType.COMPRA ? "Compra de BTC" : "Venda de BTC", nome));
+            }
+            return List.copyOf(result);
+        } catch (IOException | IllegalArgumentException | DateTimeException e) {
+            throw invalido();
         }
-
-        return transacoes;
     }
 
-    private Transacao processarOrdemAgrupada(List<String[]> linhasOrdem, String arquivoOrigem) {
-        try {
-            BigDecimal quantidadeBTC = BigDecimal.ZERO;
-            BigDecimal valorBRL = BigDecimal.ZERO;
-            LocalDateTime data = null;
-            TransactionType tipo = null;
-
-            for (String[] campos : linhasOrdem) {
-                String dataStr = campos[0].trim();
-                String categoria = campos[1].trim();
-                String moeda = campos[2].trim();
-                String quantidadeStr = campos[3].trim();
-
-                System.out.println("📋 Linha: " + String.join(" | ", campos));
-
-                BigDecimal quantidade = parseDecimal(quantidadeStr);
-
-                if (data == null) {
-                    data = parseData(dataStr);
-                }
-
-                if (moeda.equals("BTC")) {
-                    quantidadeBTC = quantidade.abs();
-                    tipo = quantidade.compareTo(BigDecimal.ZERO) > 0 ?
-                            TransactionType.COMPRA : TransactionType.VENDA;
-                    System.out.println("💰 BTC: " + quantidadeBTC + " | Tipo: " + tipo);
-                } else if (moeda.equals("BRL")) {
-                    valorBRL = quantidade.abs();
-                    System.out.println("💵 BRL: " + valorBRL);
-                }
-            }
-
-            // Só cria transação se tiver ambos BTC e BRL
-            if (tipo != null &&
-                    quantidadeBTC.compareTo(BigDecimal.ZERO) > 0 &&
-                    valorBRL.compareTo(BigDecimal.ZERO) > 0) {
-
-                BigDecimal taxas = valorBRL.multiply(new BigDecimal("0.005")); // 0.5% de taxa
-
-                Transacao transacao = new Transacao(
-                        tipo,
-                        quantidadeBTC,
-                        valorBRL,
-                        taxas,
-                        data,
-                        (tipo == TransactionType.COMPRA ? "Compra" : "Venda") + " de BTC",
-                        arquivoOrigem
-                );
-
-                System.out.println("🎯 Transação criada: " +
-                        (tipo == TransactionType.COMPRA ? "COMPRA" : "VENDA") +
-                        " | BTC: " + quantidadeBTC +
-                        " | BRL: " + valorBRL +
-                        " | Preço: " + transacao.getPrecoUnitario());
-
-                return transacao;
+    private List<String> fields(String line, char separator) {
+        List<String> result = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false, closed = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quoted) {
+                if (c == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') { field.append('"'); i++; }
+                    else { quoted = false; closed = true; }
+                } else field.append(c);
+            } else if (c == separator) {
+                result.add(field.toString().strip()); field.setLength(0); closed = false;
+            } else if (c == '"') {
+                if (!field.isEmpty() || closed) throw invalido();
+                quoted = true;
             } else {
-                System.out.println("⏭️  Ordem ignorada - dados incompletos");
+                if (closed && !Character.isWhitespace(c)) throw invalido();
+                field.append(c);
             }
-
-        } catch (Exception e) {
-            System.err.println("❌ Erro na ordem: " + e.getMessage());
+            if (field.length() > 256) throw invalido();
         }
-
-        return null;
+        if (quoted) throw invalido();
+        result.add(field.toString().strip());
+        return result;
     }
-
-    private LocalDateTime parseData(String dataStr) {
-        try {
-            // Remove microssegundos
-            if (dataStr.contains(".")) {
-                dataStr = dataStr.substring(0, dataStr.indexOf('.'));
-            }
-            return LocalDateTime.parse(dataStr,
-                    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-        } catch (Exception e) {
-            System.err.println("❌ Data inválida: " + dataStr);
-            return LocalDateTime.now();
-        }
+    private String normalize(String value) {
+        return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
-
-    private BigDecimal parseDecimal(String decimalStr) {
-        try {
-            return new BigDecimal(decimalStr.trim());
-        } catch (Exception e) {
-            System.err.println("❌ Decimal inválido: " + decimalStr);
-            return BigDecimal.ZERO;
-        }
+    private ApiException invalido() {
+        return new ApiException(422, "CSV_INCOMPATIVEL", "CSV inválido ou incompatível com o formato BTC/BRL suportado. Nenhuma linha foi importada.");
     }
 }

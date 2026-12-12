@@ -16,15 +16,78 @@ bash ./mvnw test
 bash ./mvnw spring-boot:run
 ```
 
-A aplicação inicia na porta 8080 com contexto `/bitcoin-portfolio-analyzer`.
-Ainda não há interface web nem armazenamento durável.
+A aplicação inicia em `127.0.0.1:8080` com contexto `/bitcoin-portfolio-analyzer`.
+Ainda não há interface web nem armazenamento durável. Os portfólios e suas
+prévias ficam separados em memória e são perdidos ao reiniciar o processo.
 
-O endpoint legado `POST /bitcoin-portfolio-analyzer/api/processar` recebe o header
-`caminhoPasta` e processa arquivos CSV de uma pasta do servidor. Ele mantém as
-transações em memória e novas importações podem acumular duplicações. Use esta
-versão apenas localmente e mantenha a porta restrita ao próprio computador:
-ela ainda não tem autenticação, isolamento de portfólios ou upload seguro.
-Esses pontos são tratados em [#4](https://github.com/ViniSantosDev/bitcoin-portfolio-analyzer/issues/4).
+Esta versão é para um usuário em um computador confiável. Ela não oferece
+autenticação entre pessoas. IDs de portfólio não são credenciais de acesso.
+O filtro restringe endereço remoto a loopback, valida Host e Origin e exige
+`X-Portfolio-Request: 1` nas operações que alteram estado. Cabeçalhos encaminhados
+não são usados para autorizar acesso. Respostas não são armazenadas em cache
+pelo navegador. Não há CORS aberto.
+
+`bitfolio.access.mode` aceita apenas `local`; outros valores impedem a inicialização.
+Não exponha esta versão via proxy, túnel ou hospedagem compartilhada: autenticação
+e autorização por proprietário precisam ser implementadas antes desse uso.
+O endpoint antigo `POST /api/processar` retorna **410** e não lê mais diretórios.
+
+## Upload com prévia e confirmação
+
+Todas as rotas abaixo usam o prefixo `/bitcoin-portfolio-analyzer`.
+
+| Método e rota | Resultado |
+|---|---|
+| `POST /api/portfolios` com JSON `{"nome":"Principal"}` | Cria um portfólio e retorna seu `id`. |
+| `GET /api/portfolios/{id}` | Retorna os lançamentos e avisos desse portfólio. |
+| `POST /api/portfolios/{id}/importacoes/preview` | Recebe multipart com um a três arquivos no campo `files`. Não altera saldo. |
+| `POST /api/portfolios/{id}/importacoes/{previa}/confirmar` | Confirma a prévia armazenada no servidor. Não recebe valores editáveis do cliente. |
+| `GET /api/portfolios/{id}/resumo` | Analisa um snapshot do portfólio usando a cotação atual disponível. |
+| `DELETE /api/portfolios/{id}` | Exclui os dados em memória e prévias do portfólio. |
+
+Exemplo de criação e upload pelo terminal. Substitua `PORTFOLIO_ID` e
+`PREVIA_ID` pelos IDs retornados; os arquivos ficam no seu computador:
+
+```bash
+curl -X POST http://localhost:8080/bitcoin-portfolio-analyzer/api/portfolios \
+  -H 'X-Portfolio-Request: 1' -H 'Content-Type: application/json' \
+  --data '{"nome":"Principal"}'
+
+curl http://localhost:8080/bitcoin-portfolio-analyzer/api/portfolios/PORTFOLIO_ID/importacoes/preview \
+  -H 'X-Portfolio-Request: 1' -F 'files=@extrato.csv'
+
+# Confira transações e avisos da prévia antes de confirmar.
+curl -X POST http://localhost:8080/bitcoin-portfolio-analyzer/api/portfolios/PORTFOLIO_ID/importacoes/PREVIA_ID/confirmar \
+  -H 'X-Portfolio-Request: 1'
+```
+
+Prévia válida por 10 minutos, vinculada ao ID e à versão do portfólio. Se o
+portfólio mudar, gere uma nova prévia. Confirmar novamente o mesmo ID dentro
+da validade retorna o recibo anterior sem adicionar dados. Reimportar um arquivo
+de conteúdo idêntico em outro lote do mesmo portfólio gera conflito. Duplicação
+de operações em arquivos diferentes ou fontes sobrepostas ainda depende de #10
+e #12; o hash do arquivo não substitui conciliação por transação.
+
+Limites: 1 MiB por arquivo, 4 MiB por requisição multipart, três arquivos por
+lote, 2.000 linhas por CSV, 1.000 lançamentos por prévia, três prévias por
+portfólio, 5.000 lançamentos por portfólio e dez portfólios por processo.
+O leitor também limita bytes efetivamente lidos, não apenas o tamanho declarado.
+Prévias expiradas são liberadas ao preparar novos lotes. Não são mantidos os
+arquivos brutos, nem usados os nomes enviados como caminhos de disco.
+
+O formato aceito nesta etapa é CSV UTF-8, opcionalmente com BOM, delimitado por
+vírgula ou ponto e vírgula. Cabeçalho: `data,categoria,moeda,quantidade,saldo`
+(também aceita `timestamp/category/currency/amount/balance` nas mesmas posições).
+Datas ISO locais, como `2025-01-01 12:00:00`; quantidades sem separador de milhar.
+Categorias: negociação/trade/compra/venda. Cada horário deve ter exatamente uma
+linha BTC e uma BRL com sinais opostos. Operações ambíguas, incompletas, de
+depósito/taxa ou fora desse formato são rejeitadas sem importação parcial.
+Aspas na mesma linha são suportadas; campos com quebras de linha não são.
+XLSX, PDFs e compactados não são aceitos nesta etapa, mesmo renomeados para CSV.
+
+Falhas retornam JSON com `codigo` e `mensagem`, sem stack trace, corpo do extrato
+ou caminhos locais. Nome inválido, erro de CSV, limite de upload, prévia expirada
+e conflito usam status HTTP explícitos. O parser não imprime dados financeiros.
 
 ## Contrato financeiro atual
 
@@ -44,8 +107,11 @@ O modelo ainda não representa custo desconhecido e estimado separadamente.
 
 ## Limitações conhecidas
 
-- O parser atual pressupõe taxas de 0,5% e pode agrupar operações pelo horário;
-  a importação será corrigida em [#10](https://github.com/ViniSantosDev/bitcoin-portfolio-analyzer/issues/10).
+- O adaptador legado ainda estima taxas adicionais em **0,5%**. A prévia e o
+  portfólio retornam um aviso explícito; não confunda essa estimativa com taxas
+  do comprovante. A importação de taxas reais, formatos mais amplos e IDs de
+  ordem estão em [#10](https://github.com/ViniSantosDev/bitcoin-portfolio-analyzer/issues/10).
+  Ordens que não podem ser separadas pelo formato atual são rejeitadas.
 - A avaliação de mercado usa o ticker BTC/BRL do Mercado Bitcoin. Ela não fornece
   o preço histórico pago em uma compra; histórico e câmbio são entregas de
   [#9](https://github.com/ViniSantosDev/bitcoin-portfolio-analyzer/issues/9).
@@ -71,7 +137,7 @@ reais no repositório ou nos testes.
 | `DESATUALIZADA` | Última cotação válida com até 15 minutos de idade, identificada como antiga. HTTP 200. |
 | `INDISPONIVEL` | Sem cotação válida dentro do limite. `preco` é `null`, HTTP 503. |
 
-O resultado de `/api/processar` inclui a mesma cotação usada na análise. Sem
+O resultado de `/api/portfolios/{id}/resumo` inclui a mesma cotação usada na análise. Sem
 preço válido, saldo BTC, custo e preço médio permanecem disponíveis. Os campos
 `precoAtualBTC`, `valorAtual`, `lucroPrejuizo`, `percentualRentabilidade` e
 `lucro` ficam `null`, com `avaliacaoDisponivel: false`. Com cache antigo ainda
