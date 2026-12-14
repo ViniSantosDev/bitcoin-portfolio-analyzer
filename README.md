@@ -3,11 +3,39 @@
 Aplicação web responsiva com planejamento de liquidez e baldes de Bitcoin,
 mais backend Java 17/Spring Boot para importação de extratos com prévia.
 
+## Dashboard de patrimônio e conta Google
+
+O **Painel** agora mostra posição BTC atual, compras registradas, custo médio
+remanescente, resultado realizado e não realizado, aportes por mês/carteira e
+comparação dos mesmos fluxos com CDI, dólar e S&P 500 em reais. Aportes usam
+datas/valores do comprovante; transferências próprias não são compras.
+
+**Aportes** permite criar/editar/excluir compras, vendas, transferências próprias
+e entradas sem custo conhecido. **Carteiras** organiza a posição por objetivo.
+Há filtros de seis/doze meses e histórico completo, demonstração sintética e
+backup JSON específico de patrimônio, separado do backup do colchão.
+
+- No modo local e na edição estática, o patrimônio fica no navegador.
+- No perfil backend `google`, o login OIDC e o banco persistente permitem abrir
+  o mesmo portfólio em outro dispositivo. Nenhum dado local é enviado à conta
+  automaticamente: restaure o backup após entrar, conferindo a substituição.
+- O perfil Google precisa de Client ID/Secret e URL HTTPS próprios. O Sites
+  estático não executa esse backend; sua autenticação ChatGPT é independente.
+- O modo Google mantém CSRF e sessões seguras e bloqueia as rotas legadas de
+  portfólio sem proprietário. O modo local continua restrito a loopback.
+
+Configuração: [Google e persistência](docs/google-login.md).
+Cálculos, fontes e limites: [Dashboard e comparações](docs/dashboard.md).
+O CDI vem da série diária SGS 12; S&P 500 é índice de preços sem dividendos,
+via FRED, convertido pelo câmbio SGS 1. Falhas de APIs são explícitas, não
+substituídas por valores fictícios. S&P 500 requer o backend; fontes diretas na
+edição estática também dependem do CORS/disponibilidade dos provedores.
+
 ## Interface web e iPhone
 
 Abra `http://localhost:8080/bitcoin-portfolio-analyzer/` após iniciar o Spring Boot.
-A primeira edição inclui painel da reserva, colchão e baldes, movimentações,
-ajustes, backup JSON e integração com a importação local de CSV.
+A interface inclui dashboard de patrimônio, aportes, carteiras, colchão e
+baldes, ajustes, backups JSON e importação CSV local separada.
 
 - Colchão com adições, retiradas e usos parciais ou fora de ordem.
 - Plano padrão de R$ 4.000 por balde, de −20% a −80%, configurável.
@@ -41,8 +69,9 @@ execução de ordens ou envio de e-mail nesta edição.
 Essa hospedagem estática **não publica o backend**. Em um domínio remoto, a tela
 de portfólio explica que o upload de CSV depende do servidor local. Não há campo
 para configurar outro servidor privado, e o filtro de acesso local permanece intacto.
-Cadastro manual, carteiras e conciliação seguem no roadmap; a issue #13 não está
-concluída integralmente por esta primeira interface.
+O cadastro manual de patrimônio e carteiras já está disponível. A conciliação
+on-chain e a migração do importador legado seguem no roadmap; os dados de
+portfólio importados não entram automaticamente no novo cadastro.
 
 Confira [a arquitetura e os limites da PWA](docs/pwa.md).
 
@@ -159,8 +188,9 @@ O modelo ainda não representa custo desconhecido e estimado separadamente.
 - A avaliação de mercado usa o ticker BTC/BRL do Mercado Bitcoin. Ela não fornece
   o preço histórico pago em uma compra; histórico e câmbio são entregas de
   [#9](https://github.com/ViniSantosDev/bitcoin-portfolio-analyzer/issues/9).
-- Cadastro de carteiras, custos em USD, transferências próprias e leitura de
-  chaves públicas são entregas futuras, descritas no roadmap.
+- O cadastro novo já suporta carteiras e transferências próprias. Custos em USD,
+  leitura de chaves públicas e migração/conciliação com importações legadas
+  continuam em etapas posteriores do roadmap.
 
 ## Validação
 

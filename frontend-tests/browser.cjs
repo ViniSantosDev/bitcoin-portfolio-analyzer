@@ -28,7 +28,7 @@ let browser;
     const context=await browser.newContext({viewport:{width,height:width===390?844:1050},serviceWorkers:'block'});
     const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('https://api.coinbase.com/**',route=>route.fulfill({json:{data:{base:'BTC',currency:route.request().url().includes('USD')?'USD':'BRL',amount:route.request().url().includes('USD')?'58000':'310000'}}}));
-    await page.goto(base);
+    await page.goto(base+'#baldes');
     await page.locator('#quote-dot.live').waitFor();
     assert.equal(await page.locator('.hero-value').innerText(),'Vamos planejar?');
     assert.equal(await readState(page),null);
@@ -70,7 +70,7 @@ let browser;
     await page.locator('#move-form .form-error').waitFor();assert.deepEqual(await readState(page),s);
     await page.getByRole('button',{name:'Fechar janela'}).click();
     // Navigation, escaped text and reload persistence.
-    await page.locator(width===390?'#mobile-nav a[href="#movimentos"]':'#desktop-nav a[href="#movimentos"]').click();
+    await page.goto(base+'#movimentos');
     assert.equal(await page.locator('td img').count(),0);
     assert.match(await page.locator('table').innerText(),/<img src=x onerror=alert\(1\)>/);
     await page.reload();assert.deepEqual(await readState(page),s);
@@ -90,7 +90,7 @@ let browser;
   }
   // Service worker is tested separately, with no mocked market traffic or private APIs.
   const offlineContext=await browser.newContext();const offline=await offlineContext.newPage();
-  await offline.goto(base);await offline.evaluate(()=>navigator.serviceWorker.ready);
+  await offline.goto(base+'#baldes');await offline.evaluate(()=>navigator.serviceWorker.ready);
   await offline.reload();await offline.waitForFunction(()=>!!navigator.serviceWorker.controller);
   await offline.getByRole('button',{name:'Explorar exemplo'}).click();
   const cachesBefore=await offline.evaluate(async()=>{const names=await caches.keys();return Promise.all(names.map(async n=>(await(await caches.open(n)).keys()).map(r=>r.url)))});

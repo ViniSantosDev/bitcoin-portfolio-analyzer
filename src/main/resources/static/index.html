@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Bitfolio">
   <meta name="description" content="Seu plano de Bitcoin, com liquidez e baldes organizados. Privado neste navegador.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.coinbase.com; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.coinbase.com https://api.bcb.gov.br https://letabuild.com; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'">
   <meta name="referrer" content="no-referrer">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
@@ -19,13 +19,13 @@
 <body>
   <a class="skip-link" href="#main">Pular para o conteúdo</a>
   <aside class="sidebar" aria-label="Menu principal">
-    <a href="#baldes" class="brand"><span class="brand-icon">₿</span><span>Bitfolio<small>SEU PLANO. SEU TEMPO.</small></span></a>
+    <a href="#painel" class="brand"><span class="brand-icon">₿</span><span>Bitfolio<small>SEU PLANO. SEU TEMPO.</small></span></a>
     <span class="nav-label">ACOMPANHAR</span>
     <nav id="desktop-nav"></nav>
     <div class="sidebar-bottom"><div class="privacy-card"><span class="privacy-icon">◈</span><strong>Seu plano fica com você.</strong><p>Salvo neste navegador.<br>Exporte um backup para guardar.</p></div><button class="install-link" data-action="install">Instalar no celular <span>↗</span></button><small class="version">BITFOLIO / PRIMEIRA EDIÇÃO</small></div>
   </aside>
   <div class="workspace">
-    <header class="topbar"><div class="breadcrumb"><span>Seu espaço</span><span>/</span><strong id="page-title">Colchão e baldes</strong></div><a class="mobile-brand" href="#baldes">₿ <strong>Bitfolio</strong></a><div class="top-actions"><button class="quote-pill" data-action="quote" aria-label="Ver e ajustar cotação"><span id="quote-dot" class="dot"></span><span>BTC</span><strong id="top-price">—</strong></button><button class="icon-button" data-action="privacy" aria-label="Ocultar valores" title="Ocultar valores" id="privacy-toggle"></button><button class="icon-button desktop-only" data-action="install" aria-label="Como instalar o aplicativo" title="Como instalar o aplicativo" id="install-icon"></button></div></header>
+    <header class="topbar"><div class="breadcrumb"><span>Seu espaço</span><span>/</span><strong id="page-title">Colchão e baldes</strong></div><a class="mobile-brand" href="#painel">₿ <strong>Bitfolio</strong></a><div class="top-actions"><button class="quote-pill" data-action="quote" aria-label="Ver e ajustar cotação"><span id="quote-dot" class="dot"></span><span>BTC</span><strong id="top-price">—</strong></button><button class="icon-button" data-action="privacy" aria-label="Ocultar valores" title="Ocultar valores" id="privacy-toggle"></button><button class="icon-button desktop-only" data-action="install" aria-label="Como instalar o aplicativo" title="Como instalar o aplicativo" id="install-icon"></button></div></header>
     <div id="demo-banner" class="demo-banner" hidden><span>Modo de exemplo · dados fictícios, sem alterar seu planejamento.</span><button data-action="leave-demo">Voltar aos meus dados →</button></div>
     <div id="storage-alert" class="notice error" hidden role="alert"></div>
     <main id="main" tabindex="-1"></main>
@@ -34,6 +34,7 @@
   <nav class="bottom-nav" aria-label="Navegação no celular" id="mobile-nav"></nav>
   <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><div><span class="eyebrow">BITFOLIO</span><h2 id="modal-title"></h2></div><button class="icon-button" data-action="close-modal" aria-label="Fechar janela">✕</button></div><div id="modal-content"></div></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
+  <input id="invest-backup-file" type="file" accept=".json,application/json" hidden>
   <input id="backup-file" type="file" accept=".json,application/json" hidden>
   <script type="module" src="./app.js"></script>
 </body>

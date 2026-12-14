@@ -1,6 +1,10 @@
 HELP.md
 node_modules/
 test-results/
+.env
+.env.local
+*.mv.db
+*.trace.db
 target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
