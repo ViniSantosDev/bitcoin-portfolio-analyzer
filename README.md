@@ -1,7 +1,50 @@
-# Bitcoin Portfolio Analyzer
+# Bitfolio · Bitcoin Portfolio Analyzer
 
-Backend em Java 17 e Spring Boot para importar transações do Mercado Bitcoin e
-acompanhar saldo, custos e resultado em reais.
+Aplicação web responsiva com planejamento de liquidez e baldes de Bitcoin,
+mais backend Java 17/Spring Boot para importação de extratos com prévia.
+
+## Interface web e iPhone
+
+Abra `http://localhost:8080/bitcoin-portfolio-analyzer/` após iniciar o Spring Boot.
+A primeira edição inclui painel da reserva, colchão e baldes, movimentações,
+ajustes, backup JSON e integração com a importação local de CSV.
+
+- Colchão com adições, retiradas e usos parciais ou fora de ordem.
+- Plano padrão de R$ 4.000 por balde, de −20% a −80%, configurável.
+- ATH informado pelo usuário em USD com data; não é uma máxima verificada por API.
+- Cotação spot BRL/USD via API pública Coinbase, sem chave. Atualização com o app
+  aberto, validade de dois minutos, identificação de origem e ajuste manual.
+  Falhas não recebem preço fictício. O horário exibido é o da consulta, pois o
+  spot não fornece o horário efetivo do preço. Cotação atual nunca preenche custo histórico.
+- Planejamento salvo em localStorage, dinheiro calculado em centavos, datas de
+  movimentação locais e `created_at`/exportação com offset de Brasília (`-03:00`).
+- Exportação e restauração JSON com prévia/confirmacão, versão e validação de
+  valores, datas, IDs e saldo. Limite de 5 MiB e 5.000 movimentos. O backup contém
+  somente o planejamento, não os extratos em memória no backend.
+- Modo de exemplo fictício separado dos dados reais. Sai do exemplo sem sobrescrevê-los.
+- Manifesto PWA, ícones para iOS e service worker que guarda apenas os arquivos
+  públicos da interface. APIs, cotações e backups nunca entram nesse cache.
+
+Para hospedar **somente a interface** em um serviço estático HTTPS:
+
+```bash
+node scripts/build-web.mjs
+# Publique o conteúdo de dist/ em um host estático HTTPS.
+```
+
+No Safari do iPhone: Compartilhar → Adicionar à Tela de Início. O planejamento
+funciona offline após a primeira abertura e instalação do service worker.
+Preço automático exige internet. Cada navegador/dispositivo mantém seus dados:
+use exportar/restaurar para transportá-los. Não há sincronização, alertas push,
+execução de ordens ou envio de e-mail nesta edição.
+
+Essa hospedagem estática **não publica o backend**. Em um domínio remoto, a tela
+de portfólio explica que o upload de CSV depende do servidor local. Não há campo
+para configurar outro servidor privado, e o filtro de acesso local permanece intacto.
+Cadastro manual, carteiras e conciliação seguem no roadmap; a issue #13 não está
+concluída integralmente por esta primeira interface.
+
+Confira [a arquitetura e os limites da PWA](docs/pwa.md).
 
 O projeto está evoluindo para um gerenciador de carteiras com interface web,
 lançamentos manuais, backups portáteis e conciliação on-chain. O escopo e a ordem
@@ -17,8 +60,9 @@ bash ./mvnw spring-boot:run
 ```
 
 A aplicação inicia em `127.0.0.1:8080` com contexto `/bitcoin-portfolio-analyzer`.
-Ainda não há interface web nem armazenamento durável. Os portfólios e suas
-prévias ficam separados em memória e são perdidos ao reiniciar o processo.
+A interface está disponível nesse endereço. Os portfólios importados e suas
+prévias ficam separados em memória e são perdidos ao reiniciar o processo;
+o planejamento de liquidez é salvo separadamente no navegador.
 
 Esta versão é para um usuário em um computador confiável. Ela não oferece
 autenticação entre pessoas. IDs de portfólio não são credenciais de acesso.
@@ -119,6 +163,19 @@ O modelo ainda não representa custo desconhecido e estimado separadamente.
   chaves públicas são entregas futuras, descritas no roadmap.
 
 ## Validação
+
+```bash
+node --test frontend-tests/*.test.mjs
+# QA automatizado opcional, em ambiente de desenvolvimento autorizado:
+npm ci --ignore-scripts
+npx playwright install chromium
+npm run test:browser
+```
+
+Os testes de navegador usam somente dados sintéticos em um servidor isolado.
+Cobrem layouts de 390/1440 px, reserva, usos parciais, persistência, backup,
+isolamento da demonstração, escape de observações e cache offline em subdiretório.
+O CI executa os testes de modelo e do backend. O teste de navegador é opcional.
 
 `AnalisadorPortfolioTest` usa somente dados sintéticos e não consulta APIs.
 O workflow de GitHub Actions executa `verify` com Java 17, incluindo o teste de

@@ -1,4 +1,4 @@
-name: Java tests
+name: Bitfolio checks
 
 on:
   push:
@@ -9,6 +9,17 @@ permissions:
   contents: read
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
