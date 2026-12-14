@@ -1,6 +1,6 @@
 // Cache only the public app shell, never API responses, quotes, user files or backups.
-const CACHE = 'bitfolio-shell-v2';
-const SHELL = ['./', './index.html', './app.css', './tokens.css', './app.js', './model.mjs', './storage.mjs', './market.mjs', './backend.mjs', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+const CACHE = 'bitfolio-shell-v3';
+const SHELL = ['./', './index.html', './app.css', './tokens.css', './app.js', './model.mjs', './storage.mjs', './market.mjs', './backend.mjs', './dashboard.mjs', './ledger.mjs', './benchmarks.mjs', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 const scope = self.registration.scope;
 const allowed = new Set(SHELL.map(path => new URL(path, scope).href));
 self.addEventListener('install', event => {

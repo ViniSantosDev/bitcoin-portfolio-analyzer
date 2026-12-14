@@ -1,0 +1,27 @@
+# Only enable after configuring the Google OAuth web client and durable storage.
+spring:
+  datasource:
+    url: ${BITFOLIO_DATABASE_URL}
+    username: ${BITFOLIO_DATABASE_USERNAME:sa}
+    password: ${BITFOLIO_DATABASE_PASSWORD}
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+            scope: openid,profile,email
+            redirect-uri: ${BITFOLIO_PUBLIC_URL}/login/oauth2/code/google
+server:
+  address: ${BITFOLIO_BIND_ADDRESS:0.0.0.0}
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        secure: true
+        same-site: lax
+bitfolio:
+  access:
+    mode: google

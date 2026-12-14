@@ -4,7 +4,7 @@
   "short_name": "Bitfolio",
   "description": "Colchão de liquidez e baldes de Bitcoin, no seu ritmo.",
   "lang": "pt-BR",
-  "start_url": "./#baldes",
+  "start_url": "./#painel",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0c0b11",

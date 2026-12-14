@@ -3,6 +3,11 @@
 Refs #13 e #14. Esta entrega antecipa a interface de planejamento sem substituir
 o domínio de portfólios que ainda depende de #5–#12.
 
+Atualização: o dashboard de patrimônio, cadastro manual e conta Google estão
+descritos em [dashboard.md](dashboard.md) e [google-login.md](google-login.md).
+Os três conjuntos são explícitos: patrimônio no navegador/conta, planejamento
+de baldes local e importação CSV legada no backend. Não há migração silenciosa.
+
 ## Dois armazenamentos explícitos
 
 | Dados | Onde ficam | Duração e transporte |

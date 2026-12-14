@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.net.URI;
@@ -17,6 +18,7 @@ import java.util.Set;
 
 /** Modo local de usuário único. UUID de portfólio não é uma credencial de acesso. */
 @Component
+@ConditionalOnProperty(name = "bitfolio.access.mode", havingValue = "local", matchIfMissing = true)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class LocalAccessFilter extends OncePerRequestFilter {
     private static final Set<String> LOOPBACK = Set.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");

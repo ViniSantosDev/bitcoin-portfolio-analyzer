@@ -2,6 +2,7 @@ import { initialState, demoState, brl, usd, percent, today, displayDate, moneyIn
 import { readState, saveState, backup, parseBackup, STORAGE_KEY } from './storage.mjs';
 import { fetchQuotes, usableQuote } from './market.mjs';
 import { detectBackend } from './backend.mjs';
+import { Dashboard } from './dashboard.mjs';
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,7 +26,7 @@ const paths = {
   refresh: '<path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/>',
 };
 const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.bucket}</svg>`;
-const routes = [ ['painel', 'Painel', 'home'], ['baldes', 'Colchão e baldes', 'bucket'], ['movimentos', 'Movimentações', 'list'], ['portfolio', 'Portfólio', 'wallet'], ['ajustes', 'Ajustes', 'settings'] ];
+const routes = [ ['painel', 'Painel', 'home'], ['aportes', 'Aportes', 'list'], ['carteiras', 'Carteiras', 'wallet'], ['baldes', 'Colchão e baldes', 'bucket'], ['movimentos', 'Movimentações', 'list'], ['portfolio', 'Portfólio', 'wallet'], ['ajustes', 'Ajustes', 'settings'] ];
 const fmtInput = cents => cents == null ? '' : new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
 const privateValue = text => `<span class="private">${escape(text)}</span>`;
 let state, originalRaw = null, storageBlocked = false, demo = false, realState;
@@ -40,7 +41,8 @@ let portfolio = null, preview = null, analysis = null, portfolioBusy = false;
 const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 let backendAvailable = false;
 function quote() { return state.quoteMode === 'manual' ? state.manualQuote : usableQuote(liveQuote); }
-function view() { return routes.some(r => r[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'baldes'; }
+const dashboard = new Dashboard({ refresh: () => render(), notify, openModal, closeModal });
+function view() { return routes.some(r => r[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'painel'; }
 function notify(message) { const el = $('#toast'); el.textContent = message; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 5000); }
 function commit(next) {
   if (demo) state = validateState(next);
@@ -62,7 +64,7 @@ function render() {
   const current = view(), q = quote();
   const nav = routes.map(([id, label, glyph]) => `<a class="nav-item${id === current ? ' active' : ''}" href="#${id}" ${id === current ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span></a>`).join('');
   $('#desktop-nav').innerHTML = nav;
-  $('#mobile-nav').innerHTML = routes.map(([id, label, glyph]) => `<a class="${id === current ? 'active' : ''}" href="#${id}" ${id === current ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${id === 'baldes' ? 'Baldes' : id === 'movimentos' ? 'Histórico' : label}</span></a>`).join('');
+  $('#mobile-nav').innerHTML = routes.filter(r => ['painel','aportes','carteiras','baldes','ajustes'].includes(r[0])).map(([id, label, glyph]) => `<a class="${id === current ? 'active' : ''}" href="#${id}" ${id === current ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${id === 'baldes' ? 'Baldes' : id === 'movimentos' ? 'Histórico' : label}</span></a>`).join('');
   $('#page-title').textContent = routes.find(r => r[0] === current)[1];
   document.title = `Bitfolio · ${$('#page-title').textContent}`;
   $('#top-price').textContent = q ? brl(q.brlCents) : 'Sem cotação';
@@ -72,8 +74,9 @@ function render() {
   $('#privacy-toggle').setAttribute('aria-pressed', String(hideValues));
   $('#install-icon').innerHTML = icon('phone');
   $('#demo-banner').hidden = !demo;
-  $('#main').innerHTML = ({ baldes: renderBuckets, painel: renderHome, movimentos: renderHistory, ajustes: renderSettings, portfolio: renderPortfolio })[current]();
+  $('#main').innerHTML = ({ baldes: renderBuckets, painel: () => dashboard.renderHome(q) + demoCta(), aportes: () => dashboard.renderEntries(), carteiras: () => dashboard.renderWallets(q), movimentos: renderHistory, ajustes: renderSettings, portfolio: renderPortfolio })[current]();
   for (const el of document.querySelectorAll('[data-fill]')) el.style.width = `${Math.max(0, Math.min(100, Number(el.dataset.fill)))}%`;
+  for (const el of document.querySelectorAll('[data-bar]')) el.style.height = `${Number(el.dataset.bar)}%`;
   document.body.classList.toggle('mask-values', hideValues);
 }
 function renderBuckets() {
@@ -91,10 +94,6 @@ function renderBuckets() {
       const complete = b.remaining === 0, label = complete ? 'Usado' : b.reached ? 'Gatilho atingido' : 'Aguardar';
       return `<article class="bucket-card ${complete ? 'complete' : b.reached ? 'reached' : ''}"><div class="bucket-top"><div class="bucket-title">${icon('bucket')}Balde ${String(i + 1).padStart(2, '0')}</div><span class="badge ${complete ? 'green' : b.reached ? 'amber' : ''}">${label}</span></div><div><div class="bucket-amount">−${b.threshold}%</div><div class="bucket-target">${b.target ? `BTC a ${privateValue(usd(b.target))}` : 'Defina o ATH de referência'}</div></div><div class="bucket-progress"><span data-fill="${b.spent / plan.bucketCents * 100}"></span></div><div class="bucket-spent"><span>Usado ${privateValue(brl(b.spent))}</span><span>Resta ${privateValue(brl(b.remaining))}</span></div>${button('use', complete ? 'Balde concluído' : 'Registrar uso', false, '', `data-threshold="${b.threshold}" ${complete || cash === 0 ? 'disabled' : ''}`)}</article>`;
     }).join('')}</div></section><aside class="side-panels"><section class="panel"><div class="panel-icon">${icon('wallet')}</div><h3>Liquidez com propósito</h3><p class="aside-copy">O colchão é a reserva deste plano. Cada uso de balde desconta desse saldo.</p><div class="mini-stats"><div><span>Planejado nos baldes</span><strong>${privateValue(brl(plan.bucketCents * plan.thresholds.length))}</strong></div><div><span>Já usado</span><strong>${privateValue(brl(state.movements.filter(m => m.kind === 'bucket').reduce((s, m) => s + m.amountCents, 0)))}</strong></div><div><span>Disponível agora</span><strong>${privateValue(brl(cash))}</strong></div></div>${button('move', 'Adicionar à reserva', true, 'plus', 'class-extra=""')}</section><section class="panel"><div class="panel-icon">${icon('shield')}</div><h3>Um plano, sem pressa.</h3><p class="aside-copy">Você pode usar um balde aos poucos e registrar usos fora de ordem.</p><div class="mini-rule"><strong>HODL separado.</strong><br>Movimentar a reserva não vende Bitcoin nem altera suas carteiras.</div><div class="mini-rule">O registro do uso não cadastra automaticamente uma compra de BTC.</div></section></aside></div>${state.movements.length === 0 ? demoCta() : ''}`;
-}
-function renderHome() {
-  const items = buckets(state, quote()?.usdCents);
-  return heading('SEU ESPAÇO', 'Clareza para o próximo passo.', 'Acompanhe sua reserva e mantenha o plano por perto.', button('move', 'Movimentar', true, 'plus')) + `<div class="stats-grid"><section class="panel stat"><span class="eyebrow">Colchão disponível</span><div class="stat-value">${privateValue(brl(balance(state)))}</div><p>Reserva registrada neste navegador</p></section><section class="panel stat"><span class="eyebrow">Gatilhos atingidos</span><div class="stat-value">${items.filter(i => i.reached && i.remaining > 0).length}<span class="muted"> / ${items.length}</span></div><p>${quote() && state.plan.athUsdCents ? 'Comparação com a máxima informada' : 'Configure ATH e cotação para acompanhar'}</p></section><section class="panel stat"><span class="eyebrow">Tamanho de cada balde</span><div class="stat-value">${privateValue(brl(state.plan.bucketCents))}</div><p>Você pode ajustar o valor e os níveis</p></section></div><div class="content-grid"><section class="panel"><h2>Seu plano em três passos</h2><ol class="step-list"><li><span class="step-number">1</span><div><strong>Defina sua referência</strong><p>Informe a máxima do BTC em dólares e escolha seus níveis de queda.</p></div></li><li><span class="step-number">2</span><div><strong>Organize a liquidez</strong><p>Registre o dinheiro reservado. Ele fica separado do saldo em Bitcoin.</p></div></li><li><span class="step-number">3</span><div><strong>Acompanhe e registre</strong><p>Um gatilho atingido é um ponto de atenção do seu plano. Você decide quando usar.</p></div></li></ol><div class="inline-actions section-heading no-margin">${button('go-buckets', 'Ver meus baldes', true, 'arrow')}</div></section><section class="panel"><div class="panel-icon">${icon('phone')}</div><h3>Bitfolio, sempre por perto.</h3><p class="aside-copy">Use no navegador ou adicione à tela inicial do iPhone. O planejamento funciona offline depois da primeira abertura.</p><br>${button('install', 'Como instalar', false, 'phone')}<p class="aside-copy">Os dados são locais a cada navegador. Para levar o plano a outro dispositivo, use o backup JSON.</p></section></div>${demoCta()}`;
 }
 function renderHistory() {
   const labels = { deposit: 'Adição à reserva', withdraw: 'Retirada da reserva', bucket: 'Uso de balde' };
@@ -157,8 +156,8 @@ const actions = {
   privacy: () => { hideValues = !hideValues; render(); },
   'go-buckets': () => { location.hash = 'baldes'; },
   install: () => openModal('Bitfolio no seu iPhone', `<p class="form-help">No Safari, abra o endereço HTTPS publicado do Bitfolio. Toque em <strong>Compartilhar → Adicionar à Tela de Início → Adicionar</strong>. O ícone abre o app em uma janela própria.</p><br><p class="compact-notice">A interface está pronta para hospedagem estática HTTPS. Esta execução no computador (localhost) não é acessível pelo iPhone. O backend de extratos continua restrito ao computador.</p><br><p class="form-help">Depois da primeira abertura, o planejamento funciona offline. Preços automáticos exigem internet. Os dados não sincronizam entre dispositivos: exporte e restaure o JSON.</p><br>${button('close-modal', 'Entendi', true)}`),
-  demo: () => { if (demo) return; realState = state; state = demoState(); demo = true; render(); notify('Exemplo aberto. Seus dados permanecem separados.'); },
-  'leave-demo': () => { state = realState; demo = false; render(); updateMarket(); },
+  demo: () => { if (demo) return; realState = state; state = demoState(); dashboard.enterDemo(); demo = true; render(); notify('Exemplo aberto. Seus dados permanecem separados.'); },
+  'leave-demo': () => { state = realState; dashboard.leaveDemo(); demo = false; render(); updateMarket(); },
   'live-quote': () => { const next = structuredClone(state); next.quoteMode = 'live'; commit(next); closeModal(); updateMarket(); },
   export: () => { if (storageBlocked && !demo) throw new Error('Use “Baixar original com erro” em Ajustes.'); downloadText(backup(state), `bitfolio-${demo ? 'exemplo-' : ''}${today()}.json`); notify('Backup preparado para download.'); },
   'export-original': () => downloadText(originalRaw, `bitfolio-original-${today()}.json`),
@@ -187,7 +186,7 @@ document.addEventListener('click', async event => {
   const el = event.target.closest('[data-action]');
   if (!el || el.disabled || el.dataset.action === 'submit') return;
   event.preventDefault();
-  try { await actions[el.dataset.action]?.(el); } catch (error) { showError(error.message); }
+  try { if (el.dataset.action.startsWith('invest-')) await dashboard.action(el.dataset.action.slice(7), el); else await actions[el.dataset.action]?.(el); } catch (error) { showError(error.message); }
 });
 function showError(message, form = null) {
   const box = form?.querySelector('.form-error') || ($('#modal').open ? $('#modal-content .form-error') : null);
@@ -197,6 +196,7 @@ document.addEventListener('submit', async event => {
   const form = event.target; event.preventDefault();
   const fields = new FormData(form);
   try {
+    if (form.id.startsWith('invest-')) { await dashboard.submit(form, fields); return; }
     if (form.id === 'plan-form') {
       const next = structuredClone(state), thresholds = fields.get('thresholds').split(/[,;\s]+/).filter(Boolean).map(Number);
       if (next.movements.some(m => m.kind === 'bucket' && !thresholds.includes(m.bucket))) throw new Error('Mantenha os níveis que já têm usos registrados.');
