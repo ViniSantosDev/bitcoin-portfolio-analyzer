@@ -1,0 +1,11 @@
+{
+  "name": "bitfolio-web",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "test": "node --test frontend-tests/*.test.mjs",
+    "test:browser": "node frontend-tests/browser.cjs"
+  },
+  "devDependencies": { "playwright": "1.62.1" }
+}
